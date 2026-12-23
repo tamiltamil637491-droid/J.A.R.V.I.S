@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#050b14;color:#dff6ff;font-family:sans-serif;text-align:center;padding:16px;box-sizing:border-box}
+button{width:180px;height:180px;border-radius:50%;border:3px solid #35d0ff;background:#0b1b2e;color:#35d0ff;font-size:24px;box-shadow:0 0 30px #35d0ff88}
+button.on{animation:p 1s infinite alternate}
+@keyframes p{to{box-shadow:0 0 70px #35d0ff}}
+</style>
+</head>
+<body>
+<h1>JARVIS</h1>
+<button id="mic">Tap to speak</button>
+<p id="heard"></p>
+<p id="reply">Try: "open YouTube", "what's the time", "torch on", "call Amma"</p>
+<script>
+const contacts = { amma: "0000000000" }; // put real numbers here
+const sites = { youtube: "https://youtube.com", whatsapp: "https://wa.me/", google: "https://google.com", instagram: "https://instagram.com" };
+const mic = document.getElementById("mic");
+const heard = document.getElementById("heard");
+const reply = document.getElementById("reply");
+let torch = null;
+
+function say(t) {
+  reply.textContent = t;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+}
+
+async function setTorch(on) {
+  try {
+    if (!on) {
+      if (torch) torch.stop();
+      torch = null;
+      return say("Torch off");
+    }
+    if (!torch) {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      torch = s.getVideoTracks()[0];
+    }
+    await torch.applyConstraints({ advanced: [{ torch: true }] });
+    if (!torch.getSettings().torch) throw new Error("no torch");
+    say("Torch on");
+  } catch (e) {
+    if (torch) torch.stop();
+    torch = null;
+    say("I can't control the torch on this phone");
+  }
+}
+
+function handle(c) {
+  c = c.replace(/^(hey |hi |hello )?jarvis\b[,\s]*/, "");
+  if (!c || /^(hi|hey|hello)$/.test(c)) return say("Yes boss, tell me");
+  const open = c.match(/^open (.+)/);
+  const call = c.match(/^call (.+)/);
+  if (c.includes("torch") || c.includes("flashlight")) return setTorch(!/\boff\b/.test(c));
+  if (c.includes("time")) return say("It is " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+  if (open) {
+    const name = open[1].replace(/\s/g, "");
+    if (sites[name]) { say("Opening " + name); return setTimeout(() => location.href = sites[name], 1200); }
+  }
+  if (call && contacts[call[1]]) { say("Opening the dialer for " + call[1]); return setTimeout(() => location.href = "tel:" + contacts[call[1]], 1500); }
+  if (c.startsWith("search ")) return location.href = "https://google.com/search?q=" + encodeURIComponent(c.slice(7));
+  say("Sorry boss, I can't do that yet");
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) reply.textContent = "Please open this page in Chrome.";
+else {
+  const r = new SR();
+  r.lang = "en-IN";
+  r.onstart = () => { mic.classList.add("on"); mic.textContent = "Listening"; };
+  r.onend = () => { mic.classList.remove("on"); mic.textContent = "Tap to speak"; };
+  r.onerror = e => reply.textContent = "Mic problem: " + e.error;
+  r.onresult = e => {
+    const c = e.results[0][0].transcript.toLowerCase().replace(/[.?!]$/, "");
+    heard.textContent = "You: " + c;
+    handle(c);
+  };
+  mic.onclick = () => { try { r.start(); } catch (e) {} };
+}
+</script>
+</body>
+</html>
